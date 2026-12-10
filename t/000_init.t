@@ -94,7 +94,7 @@ GET /init
 --- config
     location = /init {
         postgres_pass   database;
-        postgres_query  "DROP TABLE numbers";
+        postgres_query  "DROP TABLE IF EXISTS numbers";
         error_page 500  = /ignore;
     }
 
@@ -129,7 +129,7 @@ GET /init
 --- config
     location = /init {
         postgres_pass   database;
-        postgres_query  "DROP TABLE users";
+        postgres_query  "DROP TABLE IF EXISTS users";
         error_page 500  = /ignore;
     }
 
