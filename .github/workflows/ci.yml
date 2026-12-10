@@ -1,0 +1,88 @@
+name: Build and test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: nginx 1.31.11 + PostgreSQL
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:13
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      NGINX_VERSION: '1.31.11'
+      TEST_NGINX_SLEEP: '0.006'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends build-essential cpanminus git \
+            libpcre2-dev libpq-dev zlib1g-dev wget
+          git clone --depth=1 https://github.com/openresty/test-nginx.git
+          sudo cpanm --notest --installdeps ./test-nginx
+
+      - name: Clone nginx modules used by the test suite
+        run: |
+          git clone --depth=1 https://github.com/openresty/echo-nginx-module.git
+          git clone --depth=1 https://github.com/openresty/nginx-eval-module.git
+          git clone --depth=1 https://github.com/openresty/rds-json-nginx-module.git
+          git clone --depth=1 https://github.com/openresty/ngx_devel_kit.git
+          git clone --depth=1 https://github.com/openresty/set-misc-nginx-module.git
+          git clone --depth=1 https://github.com/calio/form-input-nginx-module.git
+
+      - name: Build nginx and the PostgreSQL module
+        run: |
+          wget -q "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz"
+          tar -xzf "nginx-$NGINX_VERSION.tar.gz"
+          cd "nginx-$NGINX_VERSION"
+
+          ./configure --with-debug --with-http_auth_request_module \
+            --add-module="$GITHUB_WORKSPACE/echo-nginx-module" \
+            --add-module="$GITHUB_WORKSPACE/nginx-eval-module" \
+            --add-module="$GITHUB_WORKSPACE/rds-json-nginx-module" \
+            --add-module="$GITHUB_WORKSPACE/ngx_devel_kit" \
+            --add-module="$GITHUB_WORKSPACE/set-misc-nginx-module" \
+            --add-module="$GITHUB_WORKSPACE/form-input-nginx-module" \
+            --add-module="$GITHUB_WORKSPACE"
+          make -j"$(nproc)"
+          objs/nginx -V
+
+      - name: Initialize the test database
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ngx_test LOGIN PASSWORD 'ngx_test';
+          CREATE DATABASE ngx_test OWNER ngx_test;
+          SQL
+
+      - name: Run tests
+        run: |
+          export TEST_NGINX_BINARY="$PWD/nginx-$NGINX_VERSION/objs/nginx"
+          prove -Itest-nginx/lib -r t
