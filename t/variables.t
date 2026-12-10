@@ -239,17 +239,18 @@ X-Query: select 'GET' as echo
 === TEST 12: variables used in non-ngx_postgres location
 --- http_config
 --- config
-    location /etc {
-        root                /;
+    location = /plain {
+        default_type        text/plain;
         add_header          "X-Columns" $postgres_columns;
         add_header          "X-Rows" $postgres_rows;
         add_header          "X-Affected" $postgres_affected;
         add_header          "X-Query" $postgres_query;
         postgres_set        $pg 0 0 required;
         add_header          "X-Custom" $pg;
+        return              200 "plain response\n";
     }
 --- request
-GET /etc/passwd
+GET /plain
 --- error_code: 200
 --- response_headers
 Content-Type: text/plain

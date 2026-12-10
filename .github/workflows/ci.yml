@@ -50,6 +50,7 @@ jobs:
       - name: Clone nginx modules used by the test suite
         run: |
           git clone --depth=1 https://github.com/openresty/echo-nginx-module.git
+          git clone --depth=1 https://github.com/FRiCKLE/ngx_coolkit.git
           git clone --depth=1 https://github.com/openresty/nginx-eval-module.git
           git clone --depth=1 https://github.com/openresty/rds-json-nginx-module.git
           git clone --depth=1 https://github.com/openresty/ngx_devel_kit.git
@@ -64,6 +65,7 @@ jobs:
 
           ./configure --with-debug --with-http_auth_request_module \
             --add-module="$GITHUB_WORKSPACE/echo-nginx-module" \
+            --add-module="$GITHUB_WORKSPACE/ngx_coolkit" \
             --add-module="$GITHUB_WORKSPACE/nginx-eval-module" \
             --add-module="$GITHUB_WORKSPACE/rds-json-nginx-module" \
             --add-module="$GITHUB_WORKSPACE/ngx_devel_kit" \
